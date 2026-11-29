@@ -11,13 +11,23 @@
     return h12 + ":" + (mm < 10 ? "0" : "") + mm + " " + suffix;
   }
   function fmtHours(mins) {
-    var h = Math.floor(mins / 60), m = Math.round(mins % 60);
+    var rounded = Math.ceil(mins);
+    var h = Math.floor(rounded / 60), m = rounded % 60;
     var out = [];
     if (h) out.push(h + " hr");
     if (m) out.push(m + " min");
     return out.join(" ") || "0 min";
   }
   function fmtNum(n) { return Math.round(n).toLocaleString("en-US"); }
+  function wholeNumber(input) {
+    return input.validity.valid && Number.isInteger(input.valueAsNumber) ? input.valueAsNumber : NaN;
+  }
+
+  function dayTime(minutes) {
+    var day = Math.floor(minutes / 1440);
+    var label = day < 0 ? " (previous day)" : day > 0 ? " (next day)" : "";
+    return fmtTime(minutes) + label;
+  }
 
   /* ---------- Fasting window planner ---------- */
   function fastingPlanner(root) {
@@ -35,13 +45,9 @@
       var start, end;
       if (mode === "first") { start = at; end = at + eatMin; }
       else { end = at; start = at - eatMin; }
-      var html = "<p><strong>Eat between " + fmtTime(start) + " and " + fmtTime(end) + ".</strong></p>" +
-        "<p>Fast from " + fmtTime(end) + " until " + fmtTime(start + 1440) + " the next day (" + fastH + " hours). " +
-        "Your daily eating window is " + fmtHours(eatMin) + ".</p>";
-      if (fastH > 16) {
-        html += '<p class="err">Longer fasts are not necessarily better. Talk to a doctor before fasting this long.</p>';
-      }
-      out.innerHTML = html;
+      out.innerHTML = "<p><strong>Eating window</strong> · " + dayTime(start) + " to " + dayTime(end) +
+        " (" + fmtHours(eatMin) + ")</p><p><strong>Fasting window</strong> · " + dayTime(end) +
+        " to " + dayTime(start + 1440) + " (" + fastH + " hours)</p>";
     }
     form.addEventListener("submit", run);
     form.addEventListener("input", run);
@@ -54,11 +60,11 @@
     var form = $(root, "form");
     function run(e) {
       if (e) e.preventDefault();
-      var cur = parseInt(form.elements.current.value, 10);
-      var goal = parseInt(form.elements.goal.value, 10);
+      var cur = wholeNumber(form.elements.current);
+      var goal = wholeNumber(form.elements.goal);
       var inc = parseInt(form.elements.inc.value, 10);
-      if (isNaN(cur) || isNaN(goal) || cur < 0 || goal < 1 || cur > 40000 || goal > 40000) {
-        out.innerHTML = '<span class="err">Enter step counts between 0 and 40,000.</span>';
+      if (isNaN(cur) || isNaN(goal)) {
+        out.innerHTML = '<span class="err">Enter a whole number from 0 to 40,000 for your average and from 1 to 40,000 for your target.</span>';
         return;
       }
       if (goal <= cur) {
@@ -71,33 +77,50 @@
       var shown = Math.min(weeks, 26);
       for (var w = 1; w <= shown; w++) {
         var v = Math.min(cur + inc * w, goal);
-        rows += "<tr><td>Week " + w + "</td><td>" + fmtNum(v) + " steps a day</td></tr>";
+        rows += '<tr><th scope="row">Week ' + w + "</th><td>" + fmtNum(v) + " steps a day</td></tr>";
       }
       var more = weeks > 26 ? "<p class=\"meta\">Showing the first 26 weeks of " + weeks + ".</p>" : "";
       out.innerHTML = "<p><strong>About " + weeks + " week" + (weeks === 1 ? "" : "s") + " to reach " + fmtNum(goal) +
         " steps a day</strong> at +" + fmtNum(inc) + " steps a day each week.</p>" +
-        '<div class="tablewrap"><table><thead><tr><th>When</th><th>Daily step target</th></tr></thead><tbody>' + rows +
-        "</tbody></table></div>" + more +
-        '<p class="meta">This is a pacing plan, not a prediction. It does not estimate weight change.</p>';
+        '<div class="tablewrap"><table><thead><tr><th scope="col">When</th><th scope="col">Daily step target</th></tr></thead><tbody>' + rows +
+        "</tbody></table></div>" + more;
     }
     form.addEventListener("submit", run);
     form.addEventListener("input", run);
     run();
   }
 
-  /* ---------- Step gap math (mirrors the rules in the app) ---------- */
+  /* ---------- Weekly walking minutes ---------- */
+  function walkingMinutes(root) {
+    var out = $(root, ".result");
+    var form = $(root, "form");
+    function run(e) {
+      if (e) e.preventDefault();
+      var days = wholeNumber(form.elements.days);
+      var minutes = wholeNumber(form.elements.minutes);
+      if (isNaN(days) || isNaN(minutes)) {
+        out.innerHTML = '<span class="err">Enter 1 to 7 days and 1 to 1,440 whole minutes per walking day.</span>';
+        return;
+      }
+      out.innerHTML = "<p><strong>" + fmtNum(days * minutes) + " minutes per week</strong> · " + minutes +
+        " minutes × " + days + (days === 1 ? " walking day" : " walking days") + ".</p>";
+    }
+    form.addEventListener("submit", run);
+    form.addEventListener("input", run);
+    run();
+  }
+
+  /* ---------- Step gap walking estimate ---------- */
   function stepGap(root) {
     var out = $(root, ".result");
     var form = $(root, "form");
     var perMin = parseFloat(root.getAttribute("data-walk-steps-per-min"));
-    var delayPer1000 = parseFloat(root.getAttribute("data-delay-min-per-1000"));
-    var capH = parseFloat(root.getAttribute("data-cap-hours"));
     function run(e) {
       if (e) e.preventDefault();
-      var goal = parseInt(form.elements.goal.value, 10);
-      var steps = parseInt(form.elements.steps.value, 10);
-      if (isNaN(goal) || isNaN(steps) || goal < 1 || steps < 0) {
-        out.innerHTML = '<span class="err">Enter your goal and today\'s steps.</span>';
+      var goal = wholeNumber(form.elements.goal);
+      var steps = wholeNumber(form.elements.steps);
+      if (isNaN(goal) || isNaN(steps)) {
+        out.innerHTML = '<span class="err">Enter a whole number from 1 to 40,000 for your goal and from 0 to 40,000 for today\'s steps.</span>';
         return;
       }
       var gap = goal - steps;
@@ -106,19 +129,16 @@
         return;
       }
       var walkMin = gap / perMin;
-      var delayMin = (gap / 1000) * delayPer1000;
-      out.innerHTML = "<p><strong>You're " + fmtNum(gap) + " steps short.</strong></p>" +
-        "<ul><li>Walk about <strong>" + fmtHours(walkMin) + "</strong> at " + fmtNum(perMin) + " steps a minute, or</li>" +
-        "<li>if you can't walk, and fasting is on for you, push your first meal later by about <strong>" +
-        fmtHours(delayMin) + "</strong>.</li></ul>" +
-        '<p class="meta">The app never schedules more than ' + capH + " hours of total fasting in a day, whatever the gap.</p>";
+      var duration = walkMin < 1 ? "less than a minute" : "about " + fmtHours(walkMin);
+      out.innerHTML = "<p><strong>You're " + fmtNum(gap) + " steps short.</strong> That's " + duration +
+        " of walking at " + fmtNum(perMin) + " steps per minute.</p>";
     }
     form.addEventListener("submit", run);
     form.addEventListener("input", run);
     run();
   }
 
-  var tools = { "fasting-planner": fastingPlanner, "step-goal": stepGoal, "step-gap": stepGap };
+  var tools = { "fasting-planner": fastingPlanner, "step-goal": stepGoal, "walking-minutes": walkingMinutes, "step-gap": stepGap };
   document.querySelectorAll("[data-tool]").forEach(function (el) {
     var fn = tools[el.getAttribute("data-tool")];
     if (fn) fn(el);

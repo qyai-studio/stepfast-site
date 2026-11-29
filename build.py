@@ -11,6 +11,8 @@ from pages import PAGES
 
 ROOT = Path(__file__).parent
 DIST = ROOT / "dist"
+SHARE_IMAGE = f"{C.SITE_URL}/static/stepfast-share.jpg"
+SHARE_IMAGE_ALT = "StepFast. Track steps and weight on iPhone. Fasting is optional."
 
 NAV = [
     ("how-it-works", "/how-it-works/", "How it works"),
@@ -119,8 +121,12 @@ def render(p):
     if p["kind"] == "home":
         main = f'<main id="main" class="wrap">{body}</main>'
     else:
-        review = (f'<p class="meta">{esc(C.REVIEWER)} · Updated {C.UPDATED}</p>' if C.REVIEWER else
-                  f'<p class="meta">Written by the {C.SITE_NAME} team · Updated {C.UPDATED} · Not medical advice</p>')
+        modified = p.get("modified", C.UPDATED)
+        review = ""
+        if p["kind"] == "article":
+            reviewer = f" · {esc(C.REVIEWER)}" if C.REVIEWER else ""
+            review = (f'<p class="meta">Written by the {C.SITE_NAME} team{reviewer} · '
+                      f'Updated <time datetime="{modified}">{modified}</time></p>')
         main = (f'<main id="main" class="wrap narrow">{breadcrumbs(p)}<h1>{esc(p["h1"])}</h1>{review}{body}</main>')
     return f"""<!doctype html>
 <html lang="en">
@@ -131,11 +137,18 @@ def render(p):
 <meta name="description" content="{esc(p["description"])}">
 <link rel="canonical" href="{canonical}">
 <meta name="apple-itunes-app" content="app-id={C.APP_ID}">
-<meta property="og:type" content="website">
+<meta property="og:type" content="{'article' if p['kind'] == 'article' else 'website'}">
 <meta property="og:site_name" content="{C.SITE_NAME}">
 <meta property="og:title" content="{esc(p["title"])}">
 <meta property="og:description" content="{esc(p["description"])}">
 <meta property="og:url" content="{canonical}">
+<meta property="og:image" content="{SHARE_IMAGE}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{esc(SHARE_IMAGE_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="{esc(SHARE_IMAGE_ALT)}">
 <meta name="theme-color" content="#f9d84b">
 <link rel="icon" type="image/png" sizes="256x256" href="/static/stepfast-logo.png">
 <link rel="stylesheet" href="/static/style.css">
